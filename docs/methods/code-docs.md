@@ -156,7 +156,7 @@ Built on first use per Godot version: `godot --headless --dump-extension-api-wit
 in a temp dir (~3 s), converted to a compact index (`server/src/docs/model.ts`: classes
 with BBCode briefs/descriptions and members with GDScript-style signatures; enum values
 as constants tagged with their enum), gzip-cached (~1.3 MB) at
-`<cache>/godot-mcp/docs/<version>/index-v1.json.gz` (`$XDG_CACHE_HOME` or `~/.cache`,
+`<cache>/godot-mcp/docs/<version>/index-v2.json.gz` (`$XDG_CACHE_HOME` or `~/.cache`,
 `~/Library/Caches`, `%LOCALAPPDATA%`; override `GODOT_MCP_CACHE_DIR`). Nothing is
 downloaded at runtime.
 
@@ -165,10 +165,10 @@ downloaded at runtime.
 * `@GDScript` is not in the dump, and `--doctool` writes empty descriptions, so it is
   bundled: `server/src/docs/gdscriptBuiltin.generated.ts`, generated at build time by
   `server/scripts/gen-gdscript-docs.mjs` from `modules/gdscript/doc_classes/@GDScript.xml`
-  at tag 4.7.2-stable. That XML is part of the MIT-licensed engine repository (the
+  at tags 4.8-stable and 4.7.2-stable. That XML is part of the MIT-licensed engine repository (the
   godot-docs README: the class reference is MIT, unlike the CC-BY-3.0 manual); the
   generated file carries the copyright and MIT notice. Re-run the script for a new engine
-  version (`node scripts/gen-gdscript-docs.mjs [path/to/@GDScript.xml] [tag]`).
+  version (`node scripts/gen-gdscript-docs.mjs [path/to/@GDScript.xml] [tag] [4.7.2 XML]`).
 * Project classes (`class_name` scripts and `.gd` autoloads) are parsed from their `##`
   doc comments in TypeScript (no Godot process; cached by mtime), and inherit into the
   engine classes for `inherited`/`Class.member` lookups.

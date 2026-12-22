@@ -11,29 +11,28 @@
  * (COPYRIGHT.txt "Files: *  License: Expat"; the godot-docs README also states the class
  * reference is MIT, unlike the CC-BY-3.0 manual). The generated file carries the notice.
  *
- * Usage (needs network only when no file is given; never at runtime):
- *   node scripts/gen-gdscript-docs.mjs                 # downloads the 4.7.2-stable XML
- *   node scripts/gen-gdscript-docs.mjs path/to/@GDScript.xml [tag]
+ * Usage (downloads any missing XML inputs; never at runtime):
+ *   node scripts/gen-gdscript-docs.mjs                 # downloads the 4.8 and 4.7.2 stable XML
+ *   node scripts/gen-gdscript-docs.mjs path/to/@GDScript.xml [tag] [4.7.2 XML]
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TAG_DEFAULT = '4.7.2-stable';
+const TAG_DEFAULT = '4.8-stable';
+const legacyTag = '4.7.2-stable';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, '..', 'src', 'docs', 'gdscriptBuiltin.generated.ts');
 
-const [fileArg, tagArg] = process.argv.slice(2);
+const [fileArg, tagArg, legacyFile] = process.argv.slice(2);
 const tag = tagArg ?? TAG_DEFAULT;
-let xml;
-if (fileArg) {
-  xml = await readFile(fileArg, 'utf8');
-} else {
+async function readXml(file, tag) {
+  if (file) return readFile(file, 'utf8');
   const url = `https://raw.githubusercontent.com/godotengine/godot/${tag}/modules/gdscript/doc_classes/@GDScript.xml`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`GET ${url}: ${res.status}`);
-  xml = await res.text();
+  return res.text();
 }
 
 const decode = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -64,33 +63,48 @@ function signature(kind, name, open, body) {
   return `func ${name}(${params.join(', ')})${ret ? ` -> ${decode(ret)}` : ''}`;
 }
 
-function members(kind, tagName) {
-  const out = [];
-  for (const m of xml.matchAll(new RegExp(`<${tagName} (name="[^"]+"[^>]*)>([\\s\\S]*?)</${tagName}>`, 'g'))) {
-    const open = m[1];
-    const name = attr(open, 'name');
-    let d = inner(m[2], 'description');
-    const deprecated = attr(open, 'deprecated');
-    if (deprecated !== undefined) d = `[b]Deprecated:[/b] ${deprecated}${d ? '\n' + d : ''}`;
-    out.push({ k: kind, n: name, s: signature(kind, name, open, m[2]), ...(d ? { d } : {}) });
+function parseClass(xml) {
+  function members(kind, tagName) {
+    const out = [];
+    for (const m of xml.matchAll(new RegExp(`<${tagName} (name="[^"]+"[^>]*)>([\\s\\S]*?)</${tagName}>`, 'g'))) {
+      const open = m[1];
+      const name = attr(open, 'name');
+      let d = inner(m[2], 'description');
+      const deprecated = attr(open, 'deprecated');
+      if (deprecated !== undefined) d = `[b]Deprecated:[/b] ${deprecated}${d ? '\n' + d : ''}`;
+      out.push({ k: kind, n: name, s: signature(kind, name, open, m[2]), ...(d ? { d } : {}) });
+    }
+    return out;
   }
-  return out;
+
+  const constants = [...xml.matchAll(/<constant (name="[^"]+"[^>]*)>([\s\S]*?)<\/constant>/g)].map((m) => {
+    const d = clean(m[2]);
+    return { k: 'constant', n: attr(m[1], 'name'), s: `const ${attr(m[1], 'name')} = ${attr(m[1], 'value')}`, ...(d ? { d } : {}) };
+  });
+
+  // The class-level description is the first <description> after <brief_description>.
+  const afterBrief = xml.slice(xml.indexOf('</brief_description>'));
+  return {
+    n: '@GDScript',
+    t: 'global',
+    b: inner(xml, 'brief_description'),
+    d: inner(afterBrief, 'description'),
+    m: [...members('utility', 'method'), ...constants, ...members('annotation', 'annotation')],
+  };
 }
 
-const constants = [...xml.matchAll(/<constant (name="[^"]+"[^>]*)>([\s\S]*?)<\/constant>/g)].map((m) => {
-  const d = clean(m[2]);
-  return { k: 'constant', n: attr(m[1], 'name'), s: `const ${attr(m[1], 'name')} = ${attr(m[1], 'value')}`, ...(d ? { d } : {}) };
-});
-
-// The class-level description is the first <description> after <brief_description>.
-const afterBrief = xml.slice(xml.indexOf('</brief_description>'));
-const cls = {
-  n: '@GDScript',
-  t: 'global',
-  b: inner(xml, 'brief_description'),
-  d: inner(afterBrief, 'description'),
-  m: [...members('utility', 'method'), ...constants, ...members('annotation', 'annotation')],
-};
+const cls = parseClass(await readXml(fileArg, tag));
+const previous = parseClass(await readXml(legacyFile, legacyTag));
+// Only descriptions differ. Avoid shipping a second copy of the class.
+const legacyDescriptions = {};
+for (const [i, member] of previous.m.entries()) {
+  const current = cls.m[i];
+  if (member.n !== current?.n || member.s !== current.s || member.k !== current.k) {
+    throw new Error('GDScript members changed. Update the version-specific mapping.');
+  }
+  if (member.d !== current.d) legacyDescriptions[member.n] = member.d;
+}
+if (cls.m.length !== previous.m.length) throw new Error('GDScript member count changed.');
 
 const header = `/**
  * GENERATED by scripts/gen-gdscript-docs.mjs from godotengine/godot ${tag}
@@ -127,6 +141,15 @@ import type { DocClass } from './model.js';
 export const GDSCRIPT_DOCS_TAG = ${JSON.stringify(tag)};
 
 export const GDSCRIPT_DOCS: DocClass = ${JSON.stringify(cls, null, 1)};
+
+/** Descriptions from ${legacyTag} for Godot 4.7 projects. */
+const descriptions47: Record<string, string> = ${JSON.stringify(legacyDescriptions, null, 1)};
+
+export function gdscriptDocs(version: string): DocClass {
+  if (!/^4\\.7(?:\\.|$)/.test(version)) return GDSCRIPT_DOCS;
+  const m = GDSCRIPT_DOCS.m.map((member) => ({ ...member, d: descriptions47[member.n] ?? member.d }));
+  return { ...GDSCRIPT_DOCS, m };
+}
 `;
 await writeFile(OUT, header, 'utf8');
 console.log(`wrote ${OUT}: ${cls.m.length} members`);

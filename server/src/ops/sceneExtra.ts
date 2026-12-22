@@ -12,14 +12,14 @@ import { OpError } from '../errors.js';
 import { forwardOp } from './backend.js';
 import { defineOp, type Operation } from './types.js';
 
-const scene = z.string().optional().describe('Scene file; defaults to the edited scene, required without the editor.');
+const scene = z.string().optional().describe('Required headless.');
 const path = z.string().describe('Node path from the scene root ("." = root).');
 
 export const nodeInstance = defineOp({
   name: 'node.instance',
   group: 'node',
   title: 'Instance scene',
-  description: 'Godot node: instance a .tscn as a linked sub-scene under a parent, optionally with Editable Children. Undoable in the editor.',
+  description: 'Godot node: instance a scene, optionally with editable children.',
   input: z.object({
     scene,
     instance: z.string().describe('e.g. "res://enemy.tscn"'),
@@ -38,7 +38,7 @@ export const sceneInherit = defineOp({
   name: 'scene.inherit',
   group: 'scene',
   title: 'New inherited scene',
-  description: 'Godot scene: create a new scene file that inherits a base scene (like "New Inherited Scene"); opens it in the editor.',
+  description: 'Godot scene: create and open an inherited scene.',
   input: z.object({
     path: z.string().describe('New .tscn path.'),
     base: z.string().describe('Base scene, e.g. "res://enemy.tscn".'),
@@ -75,7 +75,7 @@ export const nodeMove = defineOp({
   name: 'node.move',
   group: 'node',
   title: 'Reorder node',
-  description: 'Godot node: move a node to another position among its siblings (draw/process order). Undoable in the editor.',
+  description: 'Godot node: reorder siblings. Undoable in editor.',
   input: z.object({ scene, path, index: z.number().int().describe('New index; negative counts from the end (-1 = last).') }),
   readOnly: false,
   destructive: false,

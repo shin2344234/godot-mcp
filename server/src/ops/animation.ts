@@ -71,7 +71,7 @@ export const animEdit = defineOp({
           step: z.number().optional(),
           type: z.enum(trackTypes).optional().describe('Track type (default value).'),
           path: z.string().optional().describe('add_track: e.g. "Sprite2D:modulate".'),
-          interpolation: z.enum(['nearest', 'linear', 'cubic', 'linear_angle', 'cubic_angle']).optional(),
+          interpolation: z.enum(['nearest', 'linear', 'cubic', 'linear_angle', 'cubic_angle', 'makima', 'makima_angle']).optional(),
           update_mode: z.enum(['continuous', 'discrete', 'capture']).optional(),
           track: z.union([z.number(), z.string()]).optional().describe('Track index or path.'),
           time: z.number().optional(),

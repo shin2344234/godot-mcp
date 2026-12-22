@@ -210,7 +210,10 @@ static func _op_add_node(vs: VisualShader, t: int, key: String, op: Dictionary) 
 		if vs.get_node_list(t).has(id):
 			return R.err(R.CONFLICT, "node id %d is already used in the %s graph (a %s). Omit 'id' to get a free one (next free: %d)." % [id, _type_name(t), vs.get_node(t, id).get_class(), vs.get_valid_node_id(t)])
 	else:
-		id = vs.get_valid_node_id(t)
+		# Godot 4.8 can return 1. Keep the MCP contract that new IDs start at 2.
+		id = maxi(2, vs.get_valid_node_id(t))
+		while vs.get_node_list(t).has(id):
+			id += 1
 	var pos: Vector2 = Vector2(-300, 150 * (vs.get_node_list(t).size() - 1))
 	if op.has("position"):
 		var pr: Dictionary = Codec.decode_typed(op["position"], {"name": "position", "type": TYPE_VECTOR2}, null)
@@ -971,7 +974,10 @@ static func _offsets_with_min_size(ctl: Control, preset: int, resize_mode: int, 
 			continue  # stretched by its anchors: the size depends on the parent
 		var have: float = offsets[e] - offsets[b]
 		var need: float = wanted[axis]
-		if have >= need:
+		# 4.8 presets include the *old* custom minimum, which can be larger than the
+		# requested one. Shrink minimum-sized axes too, preserving keep_width/height.
+		var keep_axis: bool = resize_mode == 3 or resize_mode == axis + 1
+		if have >= need and (keep_axis or Engine.get_version_info().hex < 0x040800):
 			continue
 		match grow[axis]:
 			0:

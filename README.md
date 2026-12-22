@@ -12,9 +12,11 @@ An [MCP](https://modelcontextprotocol.io) server for the **Godot 4** engine. It 
 
 It works through a live editor bridge, so every scene edit can be undone with Ctrl+Z, and through headless Godot when the editor is closed.
 
+See the [Godot 4.8 feature audit](docs/godot-4.8-audit.md) for the new tools, examples and platform requirements.
+
 ## Requirements
 
-- **Godot 4.7 or newer** (tested with 4.7.2)
+- **Godot 4.7 or newer** (tested with 4.7.2 and 4.8 stable)
 - **Node.js 22 or newer**, unless you use the Claude Desktop bundle, which brings its own
 
 ## Install

@@ -43,7 +43,7 @@ export const importSet = defineOp({
   input: z.object({
     path: asset,
     options: z.record(z.string(), z.unknown()).optional().describe('Option keys from import.get (full), e.g. {"compress/mode": 2}.'),
-    importer: z.string().optional().describe('Switch importer, e.g. "image", "keep".'),
+    importer: z.string().optional().describe('Switch importer, e.g. streamed_texture_2d (4.8), image, keep.'),
   }),
   readOnly: false,
   destructive: false,

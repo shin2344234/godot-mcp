@@ -52,7 +52,7 @@ const Frames := preload("../core/sprite_frames_ops.gd")
 ## Track type names used in params and results, indexed by Animation.TrackType.
 const TRACK_TYPES: PackedStringArray = ["value", "position_3d", "rotation_3d", "scale_3d", "blend_shape", "method", "bezier", "audio", "animation"]
 ## Indexed by Animation.InterpolationType.
-const INTERPOLATIONS: PackedStringArray = ["nearest", "linear", "cubic", "linear_angle", "cubic_angle"]
+const INTERPOLATIONS: PackedStringArray = ["nearest", "linear", "cubic", "linear_angle", "cubic_angle", "makima", "makima_angle"]
 ## Indexed by Animation.UpdateMode (value tracks only).
 const UPDATE_MODES: PackedStringArray = ["continuous", "discrete", "capture"]
 ## Indexed by Animation.LoopMode.
@@ -734,6 +734,8 @@ static func _op_add_track(st: EditState, anim: Animation, op: Dictionary, full: 
 		var ii: Dictionary = enum_index(INTERPOLATIONS, str(op["interpolation"]), "interpolation", where)
 		if R.is_err(ii):
 			return ii
+		if int(ii["value"]) >= 5 and Engine.get_version_info().hex < 0x040800:
+			return R.err(R.UNSUPPORTED, "Makima interpolation requires Godot 4.8.")
 		anim.track_set_interpolation_type(idx, ii["value"] as Animation.InterpolationType)
 	if op.has("update_mode") and op["update_mode"] != null:
 		if type != Animation.TYPE_VALUE:

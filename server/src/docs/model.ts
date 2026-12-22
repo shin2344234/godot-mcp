@@ -39,8 +39,8 @@ export interface DocClass {
   p?: string;
 }
 
-/** Bump when the on-disk index layout changes, so old caches are rebuilt. */
-export const INDEX_FORMAT = 1;
+/** Bump when the on-disk index layout or bundled documentation changes, so old caches are rebuilt. */
+export const INDEX_FORMAT = 2;
 
 export interface DocIndex {
   format: number;

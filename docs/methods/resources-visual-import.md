@@ -190,7 +190,7 @@ Result: `{ "path", "mode", "created", "uid"?, "results": [ {"op": "add_node", "i
 C++-only. Counts are found by asking `can_connect_nodes()` against temporary helper nodes
 (a fresh Reroute accepts any output; constant / transform / sampler sources probe inputs),
 which are removed again. Port names are only known for the Output node and Input nodes
-(`core/visual_shader_ports.gd`, copied from 4.7.2's `visual_shader.cpp`).
+(`core/visual_shader_ports.gd`, based on Godot 4.7.2 and 4.8 `visual_shader.cpp`).
 
 ## visual.shader_graph_read (E/H)
 

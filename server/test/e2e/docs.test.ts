@@ -12,7 +12,7 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { copySampleProject, errorText, GODOT_BIN, json, removeDir, startServer } from './helpers.js';
+import { engineMinor, copySampleProject, errorText, GODOT_BIN, json, removeDir, startServer } from './helpers.js';
 
 const enabled = Boolean(GODOT_BIN);
 
@@ -39,7 +39,7 @@ describe.skipIf(!enabled)('docs tools', () => {
     // Cached per Godot version under the cache dir.
     const versions = readdirSync(path.join(cache, 'docs'));
     expect(versions).toHaveLength(1);
-    expect(existsSync(path.join(cache, 'docs', versions[0]!, 'index-v1.json.gz'))).toBe(true);
+    expect(existsSync(path.join(cache, 'docs', versions[0]!, 'index-v2.json.gz'))).toBe(true);
     // Docs need no import and no editor.
     expect(existsSync(path.join(proj.dir, '.godot'))).toBe(false);
   }, 120_000);
@@ -95,6 +95,9 @@ describe.skipIf(!enabled)('docs tools', () => {
     const pre = json(await call('godot_docs_class', { name: '@GDScript.preload' }));
     expect(pre).toMatchObject({ class: '@GDScript', member: 'preload', kind: 'utility', signature: 'func preload(path: String) -> Resource' });
     expect(pre.description).toContain('```gdscript');
+    const annotation = json(await call('godot_docs_class', { name: '@GDScript.@export_enum' }));
+    expect(annotation).toMatchObject({ class: '@GDScript', member: '@export_enum', kind: 'annotation' });
+    expect(annotation.description.includes('StringName')).toBe(engineMinor() !== '4.7');
     const qf = json(await call('godot_docs_class', { name: 'CharacterBody2D.queue_free', max_chars: 300 }));
     expect(qf).toMatchObject({ class: 'Node', declared_in: 'Node', requested: 'CharacterBody2D' });
     expect(qf.description.length).toBeLessThan(400);

@@ -107,6 +107,19 @@ static func screenshot(params: Dictionary, env: Dictionary) -> Dictionary:
 ## (EditorMainScreen::add_main_plugin / select, editor/editor_main_screen.cpp, 4.7.2). They
 ## are internal children, hence find_children(..., owned = false).
 static func current_main_screen(ei: Object) -> String:
+	# Godot 4.8 moved the main screens into a dock tab container. Use the
+	# dock name (the title may be empty), and ignore detached docks.
+	if ei.has_method("get_dock_by_name"):
+		for key: String in ["2D", "3D", "Script"]:
+			var dock: Node = ei.call("get_dock_by_name", key)
+			if dock == null or not dock.get_parent() is TabContainer:
+				continue
+			var tabs := dock.get_parent() as TabContainer
+			if tabs.get_class() != "EditorMainScreen":
+				continue
+			var current: Control = tabs.get_current_tab_control()
+			if current != null and ei.call("get_dock_by_name", String(current.name)) == current:
+				return String(current.name)
 	var base: Control = ei.call("get_base_control")
 	if base == null:
 		return ""

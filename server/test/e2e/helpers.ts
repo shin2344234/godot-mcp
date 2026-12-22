@@ -5,6 +5,7 @@
 
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -19,6 +20,14 @@ const TSX = path.join(SERVER_ROOT, 'node_modules', '.bin', 'tsx');
 
 /** Godot binary for e2e tests (tests needing Godot are skipped without it). */
 export const GODOT_BIN = process.env.GODOT_BIN ?? process.env.GODOT_PATH;
+
+/** Editor settings and serialization depend on the running engine, not project.godot. */
+export function engineMinor(): string {
+  const version = execFileSync(GODOT_BIN!, ['--headless', '--version'], { encoding: 'utf8', timeout: 20_000 });
+  const minor = /^(\d+\.\d+)/.exec(version.trim())?.[1];
+  if (!minor) throw new Error('Cannot identify Godot editor settings version');
+  return minor;
+}
 
 /**
  * Delete a temp folder (async: await it in afterAll).

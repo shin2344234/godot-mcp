@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { forwardOp } from './backend.js';
 import { defineOp, type Operation } from './types.js';
 
-const scene = z.string().optional().describe('Scene file; defaults to the edited scene, required without the editor.');
+const scene = z.string().optional().describe('Required headless.');
 
 export const signalList = defineOp({
   name: 'signal.list',

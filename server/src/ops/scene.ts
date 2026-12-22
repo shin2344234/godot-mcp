@@ -16,8 +16,8 @@ import { OpError } from '../errors.js';
 import { callGodot, requireSceneForHeadless } from './backend.js';
 import { defineOp, type OpContext } from './types.js';
 
-const scene = z.string().optional().describe('Scene file, e.g. "res://main.tscn". Defaults to the scene open in the editor; required when the editor is closed.');
-const nodePath = (what = 'Node path relative to the scene root ("." is the root), e.g. "Player/Sprite2D".') => z.string().describe(what);
+const scene = z.string().optional().describe('Required headless.');
+const nodePath = (what = 'Relative path (. = root).') => z.string().describe(what);
 
 /**
  * Value accepted for a property. Godot types can be given as Godot literals
@@ -27,7 +27,7 @@ const nodePath = (what = 'Node path relative to the scene root ("." is the root)
  */
 const properties = z
   .record(z.string(), z.unknown())
-  .describe('Property values. Godot types accept literals ("Vector2(10, 20)"), arrays ([10, 20]), "#ff0000" colors, "res://" paths to load resources, or {"new": "CircleShape2D", "properties": {...}}.');
+  .describe('Use literals, arrays, "#ff0000", res:// paths or {"new":"CircleShape2D","properties":{...}}.');
 
 /** Shared helper: route through the backend and tag the result with where it ran. */
 // Methods whose headless implementation needs an explicit scene file.
@@ -63,7 +63,7 @@ export const sceneCreate = defineOp({
   name: 'scene.create',
   group: 'scene',
   title: 'Create scene',
-  description: 'Godot scene: create a new .tscn file with a root node of the given type (e.g. Node2D, Node3D, Control, CharacterBody2D).',
+  description: 'Godot scene: create a .tscn with a typed root.',
   input: z.object({
     path: z.string().describe('New scene file, e.g. "res://levels/level_1.tscn".'),
     root_type: z.string().default('Node2D'),
@@ -155,7 +155,7 @@ export const nodeSet = defineOp({
   name: 'node.set',
   group: 'node',
   title: 'Set node properties',
-  description: 'Godot node: set one or more properties on a node (position, texture, shape, modulate, ...). Returns the values read back. Undoable in the editor.',
+  description: 'Godot node: set properties and read values back. Undoable in editor.',
   input: z.object({ scene, path: nodePath(), properties }),
   readOnly: false,
   destructive: false,
@@ -190,7 +190,7 @@ export const nodeReparent = defineOp({
   name: 'node.reparent',
   group: 'node',
   title: 'Move node',
-  description: 'Godot node: move a node under a different parent (and/or to a child index), keeping its global transform by default.',
+  description: 'Godot node: reparent or reorder, keeping global transform by default.',
   input: z.object({
     scene,
     path: nodePath(),
@@ -230,7 +230,7 @@ export const scriptValidate = defineOp({
   name: 'script.validate',
   group: 'script',
   title: 'Validate GDScript',
-  description: 'Godot script: check GDScript for parse/type errors without running the game. Pass a file path, or source text to check before writing.',
+  description: 'Godot script: check a GDScript file or source for errors.',
   input: z.object({
     path: z.string().optional().describe('Script file, e.g. "res://player.gd".'),
     source: z.string().optional().describe('GDScript source to check instead of (or as if it were at) path.'),

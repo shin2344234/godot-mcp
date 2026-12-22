@@ -10,6 +10,7 @@ import * as code from './code.js';
 import * as core from './core.js';
 import * as docs from './docs.js';
 import * as exportsOps from './exports.js';
+import * as features48 from './features48.js';
 import * as files from './files.js';
 import * as imports from './imports.js';
 import * as projectEdit from './projectEdit.js';
@@ -78,6 +79,7 @@ export const ALL_OPERATIONS: readonly Operation[] = [
   ...gameView.operations,
   ...debug.operations,
   ...testing.operations,
+  ...features48.operations,
 ] as Operation[];
 
 /** Operations enabled by config (toolsets + read-only). */

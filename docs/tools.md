@@ -1,6 +1,6 @@
 # Tools
 
-godot-mcp exposes 90 operations in 21 groups. Every MCP tool is named `godot_` plus the
+godot-mcp exposes 105 operations in 21 groups. Every MCP tool is named `godot_` plus the
 operation with dots replaced by underscores: the operation `node.add` is the tool
 `godot_node_add`.
 
@@ -15,7 +15,7 @@ operation with dots replaced by underscores: the operation `node.add` is the too
 
 | Mode | Tools listed | Size of the definitions |
 |---|---|---|
-| `full` (default) | 91: every operation as its own tool, plus `godot_tools` | about 15k tokens |
+| `full` (default) | 106: every operation as its own tool, plus `godot_tools` | about 17k tokens |
 | `compact` | 17: the 14 core tools (marked ★ below) plus `godot_tools`, `godot_call_read` and `godot_call_write` | about 2.2k tokens |
 
 In compact mode the agent finds the other operations with `godot_tools` (`action: "search"`
@@ -52,10 +52,12 @@ stepping and the script profiler need `mode: "process"`, where the server itself
 game's debugger; everything else works in both modes. `godot_game_eval` also needs the server
 option `--allow-eval`.
 
-The `code_*` tools use the editor's GDScript language server, or start a private headless
+Except for `code.fuzzy`, the `code_*` tools use the editor's GDScript language server, or start a private headless
 editor when yours is closed. See [overview.md](overview.md) for how the pieces fit together.
 
 ## Tools by group
+
+See [Godot 4.8 workflows](godot-4.8-audit.md#using-the-new-operations) for examples and version requirements.
 
 Tools marked ★ are the core set that compact mode lists directly. "Details" links go to the
 reference pages with every parameter, result shape and limit.
@@ -68,6 +70,9 @@ Details: [methods/core-files-editor.md](methods/core-files-editor.md).
 |---|---|---|
 | `godot_status` ★ | read | Call this first. Shows the project, whether the live editor is connected (open scenes, unsaved changes, playing state), the Godot executable found, and running games. |
 | `godot_addon_install` | write, destructive | Install or update addons/godot_mcp (the editor bridge and game runtime this server needs) from the copy bundled with the server, and enable it in project.godot. |
+| `godot_project_xr` | write | Configure OpenXR spatial container mode and bounds. |
+| `godot_project_rendering` | write | Configure texture streaming, contact shadows and multi-bounce occlusion. |
+| `godot_project_features` | read | Inspect active engine classes, settings, Android SDK directories and optional class members. |
 | `godot_project_info` ★ | read | Godot project facts from project.godot: name, Godot version, main scene, autoloads, input action names, renderer, enabled plugins, C# and test framework detection. |
 | `godot_project_settings` | read | Read raw values from project.godot, filtered by key prefix (e.g. "display/window", "input/jump"). Only non-default values are stored in the file. |
 
@@ -106,6 +111,9 @@ Details: [bridge-protocol.md](bridge-protocol.md#5-core-scene-node-script-and-ru
 
 | Tool | Kind | What it does |
 |---|---|---|
+| `godot_node_skin_scale` | write | Set a named bone’s skin scale. |
+| `godot_node_bone_adjuster` | write | Add BoneSpaceAdjuster3D under Skeleton3D. |
+| `godot_node_trail` | write | Add Trail3D to a scene. |
 | `godot_node_get` ★ | read | Read a node's type, script, non-default property values and connected signals. Pass properties to read only some. |
 | `godot_node_add` ★ | write | Add a node of a built-in type (e.g. Sprite2D, CollisionShape2D, Label) or an instance of a .tscn scene, with optional initial properties. Undoable in the editor. |
 | `godot_node_set` ★ | write | Set one or more properties on a node (position, texture, shape, modulate, ...). Returns the values read back. Undoable in the editor. |
@@ -143,6 +151,7 @@ Details: [methods/core-files-editor.md](methods/core-files-editor.md), [methods/
 
 | Tool | Kind | What it does |
 |---|---|---|
+| `godot_editor_workspace` | write | Focus a dock, select a 2D painting sample or set the Inspector clipboard. |
 | `godot_editor_logs` | read | Read messages, warnings and errors printed by the editor process (plugin and tool scripts, import errors; not a running game's prints). Repeats are merged with a count. Page with "since". |
 | `godot_editor_launch` | write | Open this project in the Godot editor and wait until the MCP plugin connects (the plugin must be enabled in the project). |
 | `godot_editor_ui` | write | Get/set the selected nodes, open a script at a line, save all scenes and scripts, or show a toast. |
@@ -174,6 +183,7 @@ Details: [methods/resources-visual-import.md](methods/resources-visual-import.md
 
 | Tool | Kind | What it does |
 |---|---|---|
+| `godot_visual_shader_group` | write | Build a reusable VisualShaderGroup resource. |
 | `godot_visual_shader_graph` | write | Edit or create a VisualShader .tres with ordered node ops (add, connect, set...). |
 | `godot_visual_shader_graph_read` | read | List a VisualShader's nodes (id, class, properties) and connections per shader type. |
 | `godot_visual_layout` | write | Apply a Control layout preset, anchors/offsets, size flags or minimum size. Undoable. |
@@ -209,6 +219,7 @@ Details: [methods/animation-audio.md](methods/animation-audio.md).
 
 | Tool | Kind | What it does |
 |---|---|---|
+| `godot_audio_theme_sound` | write | Assign an AudioStream to a Theme event. |
 | `godot_audio_buses` | read | List the audio buses (volume, mute, solo, send) and their effects from the project's bus layout. |
 | `godot_audio_edit` | write | Add, remove, rename, move and set buses (volume, mute, solo, send) and their effects; saves the bus layout. |
 
@@ -239,6 +250,7 @@ Details: [methods/project-export.md](methods/project-export.md).
 
 | Tool | Kind | What it does |
 |---|---|---|
+| `godot_export_android` | write | Create an Android APK, AAB or AAR preset with managed Gradle. |
 | `godot_export_presets` | read | List export presets (platform, path, filters, options; secrets redacted) and whether export templates are installed. |
 | `godot_export_preset_set` | write | Change an export preset's fields/options, or create a preset, in export_presets.cfg. |
 | `godot_export_run` | write | Build the game with an export preset (release, debug, pack-only .pck/.zip, or patch); long-running. |
@@ -249,6 +261,7 @@ Details: [methods/code-docs.md](methods/code-docs.md).
 
 | Tool | Kind | What it does |
 |---|---|---|
+| `godot_code_fuzzy` | read | Rank candidate strings with FuzzySearch. |
 | `godot_code_diagnostics` | read | GDScript errors and warnings for .gd files or a folder, from the language server. |
 | `godot_code_symbols` | read | Outline of a .gd file (funcs, signals, vars, consts, classes with lines), or find symbols by name with query. |
 | `godot_code_lookup` | read | Hover docs, definition, references, signature, completion or highlights at a position in a .gd file. |
@@ -269,6 +282,10 @@ Details: [methods/live-game.md](methods/live-game.md), [methods/game-input.md](m
 
 | Tool | Kind | What it does |
 |---|---|---|
+| `godot_game_physics` | read | Query 2D or 3D collisions and rigid body velocity. |
+| `godot_game_display` | write | Request an IME rectangle or show or hide a Windows desktop toast. |
+| `godot_game_device_set` | write | Control streaming, pseudolocalization, device orientation, gyro or XR. |
+| `godot_game_devices` | read | Inspect orientation, controller touchpads, streaming and XR state. |
 | `godot_game_tree` | read | The running game's live nodes as a flat list (path, class, script, rect/pos, visible text). Filters list matches only; text "Start" finds the button to click. |
 | `godot_game_get` | read | Current values of a live node: script variables and non-default properties (or listed ones, "prop:sub" ok), groups; optionally signal connections and script methods. |
 | `godot_game_edit` | write | Change the running game with ops in order: set properties, call a method (returns its value, awaits coroutines), spawn, remove, change/reload scene. Stops at the first failing op; earlier ops stay (no undo, nothing saved). |

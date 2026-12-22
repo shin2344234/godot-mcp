@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-22
+
+### Added
+
+- Add 15 [Godot 4.8 tools](docs/godot-4.8-audit.md) covering engine discovery, scene authoring,
+  rendering, audio, editor controls, Android presets, live devices, windows and physics.
+- Support Makima interpolation, AnimationTree observer signals, streamed textures and touch long presses.
+- Run rendering and process cancellation tests on Windows. Native window tests require DISPLAY.
+
+### Changed
+
+- Support Godot 4.8 alongside 4.7, including editor screen restoration after screenshots,
+  Control layout presets, VisualShader light vertices, import and export defaults, and
+  version-specific GDScript documentation. Update the project add-on with `godot_addon_install`
+  and restart the editor.
+
+### Fixed
+
+- Limit file searches to five seconds and two concurrent searches per server. Keep the
+  server responsive to cancellation and other requests while matching JavaScript regexes.
+  Filename patterns in search and list now use bounded wildcard matching.
+
 ## [0.1.2] - 2026-10-16
 
 ### Fixed
@@ -131,7 +153,8 @@ Needs Godot 4.7 or newer (tested with 4.7.2).
   `--dry-run` previews, `--remove` undoes.
 - **Docs**: a short README with install steps; under `docs/`, per-client setup, the full tool list, how it works, troubleshooting, protocol designs and per-area method references.
 
-[unreleased]: https://github.com/shin2344234/godot-mcp/compare/v0.1.2...HEAD
+[unreleased]: https://github.com/shin2344234/godot-mcp/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/shin2344234/godot-mcp/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/shin2344234/godot-mcp/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/shin2344234/godot-mcp/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/shin2344234/godot-mcp/releases/tag/v0.1.0

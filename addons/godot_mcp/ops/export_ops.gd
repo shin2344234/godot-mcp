@@ -369,7 +369,8 @@ static func _create_preset(cfg: ConfigFile, presets: Array, create: Dictionary) 
 ## core/export_defaults.cfg: platform name -> every export option and its default (see
 ## scripts/gen-export-defaults.sh). Loaded on demand; null if the file is missing.
 static func _platform_defaults() -> ConfigFile:
-	var file: String = (R as Script).resource_path.get_base_dir().path_join("export_defaults.cfg")
+	var table := "export_defaults_48.cfg" if Engine.get_version_info().hex >= 0x040800 else "export_defaults.cfg"
+	var file: String = (R as Script).resource_path.get_base_dir().path_join(table)
 	var cf := ConfigFile.new()
 	if cf.load(file) != OK:
 		return null

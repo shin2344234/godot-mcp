@@ -75,7 +75,7 @@ The threat model and how to report a vulnerability are in [SECURITY.md](../SECUR
 ## Small context footprint
 
 The tool list never changes during a session, and every tool carries read-only, destructive
-and idempotent hints. Full mode lists 91 tools (90 operations plus `godot_tools`), about 15k
+and idempotent hints. Full mode lists 106 tools (105 operations plus `godot_tools`), about 17k
 tokens of definitions. Compact mode lists 17 (14 core tools plus three routers), about 2.2k
 tokens. `--toolsets` hides whole groups and `--read-only` hides every tool that changes
 something. Details are in [tools.md](tools.md#modes-and-toolsets).

@@ -49,10 +49,16 @@ func _initialize() -> void:
 	quit(0 if err == OK else 1)
 
 
+func _importers() -> Array:
+	if ClassDB.class_exists("ResourceImporterStreamedTexture"):
+		return IMPORTERS + [["streamed_texture_2d", "png"], ["streamed_texture_2d", "svg"]]
+	return IMPORTERS
+
+
 func _make() -> int:
 	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	img.fill(Color(1, 0, 0, 1))
-	for pair: Array in IMPORTERS:
+	for pair: Array in _importers():
 		var importer: String = pair[0]
 		var path: String = "res://%s.%s" % [importer, pair[1]]
 		match str(pair[1]):
@@ -76,7 +82,7 @@ func _make() -> int:
 
 func _convert(out_path: String) -> int:
 	var out := ConfigFile.new()
-	for pair: Array in IMPORTERS:
+	for pair: Array in _importers():
 		var importer: String = pair[0]
 		var cf := ConfigFile.new()
 		var path: String = "res://%s.%s.import" % [importer, pair[1]]

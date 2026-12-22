@@ -4,7 +4,7 @@
 
 - [Setup](setup.md): installing with `init`, and the exact config for Claude Code, Claude
   Desktop, Cursor, VS Code, Codex, Gemini CLI, Windsurf and Zed; every option; Windows notes
-- [Tools](tools.md): all 91 tools by group, full and compact modes, toolsets, resources and
+- [Tools](tools.md): all 106 tools by group, full and compact modes, toolsets, resources and
   prompts
 - [How it works](overview.md): the editor bridge, the headless fallback, the in-game runtime,
   safety and context size

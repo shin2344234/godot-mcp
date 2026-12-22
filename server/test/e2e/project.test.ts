@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { copySampleProject, errorText, GODOT_BIN, json, killAndWait, startServer } from './helpers.js';
+import { engineMinor, copySampleProject, errorText, GODOT_BIN, json, killAndWait, startServer } from './helpers.js';
 
 const enabled = Boolean(GODOT_BIN);
 
@@ -310,7 +310,8 @@ describe.skipIf(!enabled)('project tools (editor)', () => {
     // add with the defaults uses the editor's own Autoload tab path (EditorPlugin.add_autoload_singleton).
     const added = json(await call('godot_autoload_edit', { op: 'add', name: 'Enemies', path: 'res://enemy.gd' }));
     expect(added.autoloads.map((a: { name: string }) => a.name)).toEqual(['GameState', 'Enemies']);
-    expect(projectGodot(proj.dir)).toMatch(/Enemies="\*uid:\/\//);
+    const enemy = engineMinor() === '4.7' ? /^Enemies="\*uid:\/\/[a-z0-9]+"$/m : /^Enemies="\*res:\/\/enemy\.gd"$/m;
+    expect(projectGodot(proj.dir)).toMatch(enemy);
     const moved = json(await call('godot_autoload_edit', { op: 'move', name: 'Enemies', index: 0 }));
     expect(moved.autoloads[0].name).toBe('Enemies');
     json(await call('godot_autoload_edit', { op: 'remove', name: 'Enemies' }));

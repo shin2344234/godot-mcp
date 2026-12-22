@@ -89,6 +89,10 @@ const POINTER_MISMATCH_PX: float = 1.5
 
 static func methods() -> Dictionary:
 	return {
+		"display.request": {"fn": display},
+		"physics.query": {"fn": physics},
+		"devices.state": {"fn": devices_state},
+		"devices.set": {"fn": devices_set},
 		"input.run": {"fn": input_run},
 		"time.state": {"fn": time_state},
 		"time.step_wait": {"fn": time_step_wait},
@@ -182,6 +186,11 @@ static func _parse_step(s: Variant, i: int) -> Dictionary:
 	var phase: String = str(st.get("phase", "tap"))
 	if not phase in ["tap", "press", "release"]:
 		return R.err(R.BAD_PARAMS, "%s: phase must be tap, press or release (got '%s')." % [where, phase])
+	if st.get("long_press", false):
+		if t != "touch":
+			return R.err(R.BAD_PARAMS, "long_press requires a touch step.")
+		if Engine.get_version_info().hex < 0x040800:
+			return R.err(R.UNSUPPORTED, "Long press requires Godot 4.8.")
 	st["phase"] = phase
 	# "_has_ms": drag/touch use a default duration when ms is not given.
 	st["_has_ms"] = st.has("ms")
@@ -484,7 +493,11 @@ static func _run_step(rt: Node, st: Dictionary) -> Dictionary:
 			res["at"] = _vec(from)
 			_add_target(res, a)
 			if phase != "release" or st.has("to"):
-				_send(_touch(root, index, from, true))
+				var press := _touch(root, index, from, true)
+				if st.get("long_press", false):
+					press.set("long_press", true)
+					res["long_press"] = true
+				_send(press)
 				res["hit"] = _path_or_null(rt, root.gui_get_hovered_control())
 			var last: Vector2 = from
 			if st.has("to"):
@@ -1013,13 +1026,24 @@ static func time_wait_for(rt: Node, params: Dictionary) -> Dictionary:
 		var found: Dictionary = rt.find_node(node_path if node_path != "" else ".")
 		if R.is_err(found):
 			return found
-		var emitter: Node = found["value"]
+		var emitter: Object = found["value"]
+		var emitter_path: String = rt.path_of(found.value)
+		if params.has("observer"):
+			if not ClassDB.class_exists("AnimationNodeObserver"):
+				return R.err(R.UNSUPPORTED, "Animation observers require Godot 4.8.")
+			if not emitter is AnimationTree:
+				return R.err(R.BAD_PARAMS, "Select an AnimationTree.")
+			var key := "parameters/%s/observer" % params.observer
+			emitter = emitter.get(key) as Object
+			if emitter == null or not emitter.is_class("AnimationNodeObserver"):
+				return R.err(R.NOT_FOUND, "Assign an AnimationNodeObserver resource at %s first." % key)
+			out["observer"] = key
 		if not emitter.has_signal(sig):
 			var names: Array = []
 			for s: Dictionary in emitter.get_signal_list():
 				names.append(s["name"])
 			names.sort()
-			return R.err(R.NOT_FOUND, "'%s' (%s) has no signal '%s'. Its signals: %s." % [rt.path_of(emitter), emitter.get_class(), sig, ", ".join(names)])
+			return R.err(R.NOT_FOUND, "'%s' (%s) has no signal '%s'. Its signals: %s." % [emitter_path, emitter.get_class(), sig, ", ".join(names)])
 		var state: Dictionary = {"fired": false, "args": []}
 		# Variadic lambda (GDScript 4.5+): accepts whatever the signal passes.
 		var cb := func(...args: Array) -> void:
@@ -1027,7 +1051,6 @@ static func time_wait_for(rt: Node, params: Dictionary) -> Dictionary:
 				state["fired"] = true
 				state["args"] = args
 		emitter.connect(sig, cb)
-		var emitter_path: String = rt.path_of(emitter)
 		while not state["fired"] and Time.get_ticks_msec() < deadline and is_instance_valid(emitter):
 			await tree.process_frame
 		if is_instance_valid(emitter) and emitter.is_connected(sig, cb):
@@ -1434,3 +1457,195 @@ static func _get_mods(e: Dictionary, m: InputEventWithModifiers) -> void:
 	m.alt_pressed = s.contains("Alt")
 	m.shift_pressed = s.contains("Shift")
 	m.meta_pressed = s.contains("Meta")
+
+
+## Runtime-only APIs are dynamic to keep the addon loadable on Godot 4.7.
+static func devices_state(_rt: Node, _params: Dictionary) -> Dictionary:
+	if not Input.has_method("get_device_orientation"):
+		return R.err(R.UNSUPPORTED, "Device telemetry requires Godot 4.8.")
+	var q: Quaternion = Input.call("get_device_orientation")
+	var out := {"pseudolocalization": TranslationServer.pseudolocalization_enabled, "orientation": [q.x, q.y, q.z, q.w], "joypads": [], "spatial_container_active": false}
+	var streaming := Engine.get_singleton("TextureStreaming") if Engine.has_singleton("TextureStreaming") else null
+	if streaming != null:
+		out["min_lod_override"] = streaming.get("min_lod_override")
+		out["max_lod_override"] = streaming.get("max_lod_override")
+		out["texture_bytes"] = streaming.call("get_memory_budget_bytes_used")
+		out["budget_mb_override"] = streaming.get("memory_budget_mb_override")
+	for device: int in Input.get_connected_joypads():
+		var pads := []
+		for pad: int in int(Input.call("get_joy_num_touchpads", device)):
+			var fingers := []
+			for finger: int in Input.call("get_joy_touchpad_fingers", device, pad):
+				var pos: Vector2 = Input.call("get_joy_touchpad_finger_position", device, pad, finger)
+				fingers.append({"id": finger, "position": [pos.x, pos.y], "pressure": Input.call("get_joy_touchpad_finger_pressure", device, pad, finger)})
+			pads.append(fingers)
+		out.joypads.append({"device": device, "touchpads": pads, "gyro": Input.call("is_joy_motion_sensors_auto_calibration_enabled", device)})
+	if Engine.has_singleton("OpenXRSpatialContainerExtension"):
+		var xr := Engine.get_singleton("OpenXRSpatialContainerExtension")
+		out.spatial_container_active = xr.call("is_spatial_container_active")
+		if out.spatial_container_active:
+			var bounds: Vector3 = xr.call("get_spatial_container_bounds")
+			out["bounds"] = [bounds.x, bounds.y, bounds.z]
+			out["modes"] = xr.call("get_supported_bounds_modes")
+	return R.ok(out)
+
+
+static func devices_set(_rt: Node, p: Dictionary) -> Dictionary:
+	if not Input.has_method("get_device_orientation"):
+		return R.err(R.UNSUPPORTED, "Device controls require Godot 4.8.")
+	match p.action:
+		"pseudolocalization":
+			if p.value is bool:
+				TranslationServer.pseudolocalization_enabled = p.value
+				return R.ok({"enabled": TranslationServer.pseudolocalization_enabled})
+		"orientation":
+			if p.value is Array and p.value.size() == 4:
+				var q := Quaternion(p.value[0], p.value[1], p.value[2], p.value[3])
+				if not q.is_finite() or is_zero_approx(q.length_squared()):
+					return R.err(R.BAD_PARAMS, "Pass a finite, nonzero rotation.")
+				Input.call("set_device_orientation", q.normalized())
+				return R.ok({"requested": p.value})
+		"min_lod", "max_lod", "flush":
+			if not Engine.has_singleton("TextureStreaming"):
+				return R.err(R.UNSUPPORTED, "Texture streaming is unavailable.")
+			var streaming := Engine.get_singleton("TextureStreaming") if Engine.has_singleton("TextureStreaming") else null
+			if p.action == "flush":
+				if p.value is bool and p.value:
+					streaming.call("flush_texture_streaming")
+					return R.ok({"requested": true})
+			elif typeof(p.value) in [TYPE_INT, TYPE_FLOAT] and p.value >= 0 and p.value <= 13:
+				var key := "%s_override" % p.action
+				streaming.set(key, int(p.value))
+				return R.ok({key: streaming.get(key)})
+		"budget_mb":
+			if typeof(p.value) not in [TYPE_INT, TYPE_FLOAT] or int(p.value) < 1 or int(p.value) > 65536:
+				return R.err(R.BAD_PARAMS, "Pass a positive texture memory budget in MB.")
+			var streaming := Engine.get_singleton("TextureStreaming") if Engine.has_singleton("TextureStreaming") else null
+			if streaming == null:
+				return R.err(R.UNSUPPORTED, "Texture streaming is unavailable.")
+			streaming.set("memory_budget_mb_override", int(p.value))
+			return R.ok({"budget_mb_override": streaming.get("memory_budget_mb_override")})
+		"gyro":
+			var device := int(p.get("device", -1))
+			if not p.value is bool or not device in Input.get_connected_joypads():
+				return R.err(R.BAD_PARAMS, "Pass a connected device ID and a boolean value.")
+			Input.call("set_joy_motion_sensors_auto_calibration_enabled", device, p.value)
+			return R.ok({"device": device, "gyro": Input.call("is_joy_motion_sensors_auto_calibration_enabled", device)})
+		"xr_mode", "xr_visible":
+			if not Engine.has_singleton("OpenXRSpatialContainerExtension"):
+				return R.err(R.UNSUPPORTED, "Requires an active OpenXR spatial container.")
+			var xr := Engine.get_singleton("OpenXRSpatialContainerExtension")
+			if not xr.call("is_spatial_container_active"):
+				return R.err(R.UNSUPPORTED, "No active spatial container.")
+			if p.action == "xr_visible" and p.value is bool:
+				return R.ok({"requested": xr.call("request_spatial_container_visible", p.value)})
+			if p.action == "xr_mode" and p.value in ["bounded", "immersive"]:
+				return R.ok({"requested": xr.call("request_spatial_container_bounds_mode", 1 if p.value == "immersive" else 0)})
+	return R.err(R.BAD_PARAMS, "Invalid device action or value.")
+
+
+## Query the world of the supplied node. Shape operations use the existing
+## collision shape's transform and omit its owner to avoid self intersections.
+static func physics(rt: Node, p: Dictionary) -> Dictionary:
+	if not ClassDB.class_exists("PhysicsIntersectRayResult2D"):
+		return R.err(R.UNSUPPORTED, "Physics result objects require Godot 4.8.")
+	await rt.get_tree().physics_frame
+	var found: Dictionary = rt.find_node(p.node)
+	if R.is_err(found):
+		return found
+	var node: Node = found.value
+	var flat := node is Node2D
+	if not flat and not node is Node3D:
+		return R.err(R.BAD_PARAMS, "Select a Node2D or Node3D.")
+	var dim := "2D" if flat else "3D"
+	var space: Object = node.get_world_2d().direct_space_state if flat else node.get_world_3d().direct_space_state
+	if space == null:
+		return R.err(R.UNSUPPORTED, "No physics space available.")
+	var coords := {}
+	for key: String in ["at", "to", "motion"]:
+		if p.has(key):
+			var v: Array = p[key]
+			if v.size() != (2 if flat else 3):
+				return R.err(R.BAD_PARAMS, "Use %s coordinates for %s." % [dim, key])
+			if flat:
+				coords[key] = Vector2(v[0], v[1])
+			else:
+				coords[key] = Vector3(v[0], v[1], v[2])
+	var action: String = p.action
+	if action in ["velocity", "local_velocity"]:
+		if not (node is RigidBody2D or node is RigidBody3D) or not coords.has("at"):
+			return R.err(R.BAD_PARAMS, "Pass a RigidBody and at.")
+		var method := "get_velocity_at_position" if action == "velocity" else "get_velocity_at_local_position"
+		return R.ok({"velocity": rt.encode(node.call(method, coords.at))})
+	var kind := "Shape"
+	if action == "intersect_ray":
+		kind = "Ray"
+	elif action == "intersect_point":
+		kind = "Point"
+	elif action not in ["intersect_shape", "cast_motion", "collide_shape", "get_rest_info"]:
+		return R.err(R.BAD_PARAMS, "Unknown physics query.")
+	var query: Object = ClassDB.instantiate("Physics" + kind + "QueryParameters" + dim)
+	if kind == "Shape":
+		if not (node is CollisionShape2D or node is CollisionShape3D) or node.shape == null:
+			return R.err(R.BAD_PARAMS, "Select a CollisionShape with an assigned shape.")
+		query.shape = node.shape
+		query.transform = node.global_transform
+		if node.get_parent() is CollisionObject2D or node.get_parent() is CollisionObject3D:
+			var exclude: Array[RID] = [node.get_parent().get_rid()]
+			query.exclude = exclude
+		if coords.has("motion"):
+			query.motion = coords.motion
+		elif action == "cast_motion":
+			return R.err(R.BAD_PARAMS, "Pass motion for cast_motion.")
+	elif kind == "Ray":
+		if not coords.has("to"):
+			return R.err(R.BAD_PARAMS, "Ray requires to.")
+		query.from = coords.get("at", node.global_position)
+		query.to = coords.to
+	else:
+		query.position = coords.get("at", node.global_position)
+	query.collide_with_areas = p.get("areas", false)
+	query.collision_mask = int(p.get("mask", 4294967295))
+	var result: Object = ClassDB.instantiate("Physics" + action.to_pascal_case() + "Result" + dim)
+	if result.has_method("set_max_intersections"):
+		result.set_max_intersections(32)
+	if result.has_method("set_max_collisions"):
+		result.set_max_collisions(32)
+	var hit: bool = space.call(action + "_into", query, result)
+	var out := {"hit": hit, "results": []}
+	if hit:
+		match action:
+			"cast_motion":
+				out.results.append({"safe": result.get_safe_fraction(), "unsafe": result.get_unsafe_fraction()})
+			"collide_shape":
+				for i: int in result.get_collision_count():
+					out.results.append({"query": rt.encode(result.get_point_on_queried_shape(i)), "other": rt.encode(result.get_point_on_colliding_shape(i))})
+			"intersect_point", "intersect_shape":
+				for i: int in result.get_intersection_count():
+					out.results.append({"id": str(result.get_collider_id(i)), "shape": result.get_collider_shape(i)})
+			"intersect_ray", "get_rest_info":
+				var point: Variant = result.get_position() if kind == "Ray" else result.get_point()
+				out.results.append({"id": str(result.get_collider_id()), "shape": result.get_collider_shape(), "point": rt.encode(point), "normal": rt.encode(result.get_normal())})
+	return R.ok(out)
+
+
+static func display(_rt: Node, p: Dictionary) -> Dictionary:
+	if not DisplayServer.has_method("send_toast_notification") or DisplayServer.get_name() == "headless":
+		return R.err(R.UNSUPPORTED, "Requires a windowed Godot 4.8 game.")
+	if p.action == "ime" and p.has("rect"):
+		var r: Array = p.rect
+		if r.size() != 4 or r[2] <= 0 or r[3] <= 0:
+			return R.err(R.BAD_PARAMS, "Use [x,y,width,height] with positive dimensions.")
+		DisplayServer.call("window_set_ime_rect", Rect2i(r[0], r[1], r[2], r[3]))
+		return R.ok({"requested": p.rect})
+	if OS.get_name() != "Windows":
+		return R.err(R.UNSUPPORTED, "Godot 4.8 toast notifications require Windows.")
+	if p.action == "toast" and p.has("title") and p.has("text"):
+		var id: int = DisplayServer.call("send_toast_notification", p.title, p.text, null, Callable())
+		if id == ClassDB.class_get_integer_constant("DisplayServer", "INVALID_NOTIFICATION_ID"):
+			return R.err(R.UNSUPPORTED, "Toast notification unavailable.")
+		return R.ok({"id": id})
+	if p.action == "hide" and p.has("id"):
+		DisplayServer.call("hide_toast_notification", int(p.id))
+		return R.ok({"requested": p.id})
+	return R.err(R.BAD_PARAMS, "Pass title and text for toast, id for hide or rect for ime.")

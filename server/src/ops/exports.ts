@@ -75,6 +75,7 @@ export function templateFile(platform: string, mode: 'release' | 'debug', option
     case 'macOS':
       return 'macos.zip';
     case 'Android':
+      if (options['gradle_build/use_gradle_build']) return 'android_source.zip';
       return `android_${mode}.apk`;
     case 'iOS':
       return 'ios.zip';
@@ -115,6 +116,10 @@ interface PresetInfo {
 
 /** Which template a preset still needs for `mode` ("" when custom templates are set or not checkable). */
 function missingTemplate(preset: PresetInfo, mode: 'release' | 'debug', t: TemplatesInfo): string | undefined {
+  if (preset.platform === 'Android' && preset.options?.['gradle_build/use_gradle_build']) {
+    if (preset.options['gradle_build/android_source_template']) return undefined;
+    return t.files?.includes('android_source.zip') ? undefined : 'android_source.zip';
+  }
   const custom = preset.options?.[`custom_template/${mode}`];
   if (typeof custom === 'string' && custom !== '') return undefined; // Godot checks that file itself
   const file = templateFile(preset.platform, mode, preset.options);

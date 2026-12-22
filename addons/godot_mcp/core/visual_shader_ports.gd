@@ -1,7 +1,7 @@
 @tool
 extends RefCounted
 ## Port names for VisualShader editing (ops/visual_ops.gd), copied from Godot 4.7.2's
-## scene/resources/visual_shader.cpp (VisualShaderNodeInput::ports and
+## modules/visual_shader/visual_shader.cpp (VisualShaderNodeInput::ports and
 ## VisualShaderNodeOutput::ports).
 ##
 ## Why a copy: the engine does not expose port names or counts to scripts
@@ -48,6 +48,9 @@ const OUTPUT_PORTS: Dictionary = {
 ## Valid input names for a mode/type key ("spatial/fragment"), or [] if unknown.
 static func input_names(key: String) -> PackedStringArray:
 	var s: String = INPUT_NAMES.get(key, "")
+	# Godot 4.8 adds LIGHT_VERTEX to the spatial fragment stage.
+	if key == "spatial/fragment" and Engine.get_version_info().hex >= 0x040800:
+		s += ",light_vertex"
 	return s.split(",") if not s.is_empty() else PackedStringArray()
 
 
@@ -59,6 +62,8 @@ static func output_ports(key: String) -> PackedStringArray:
 		return out
 	for entry: String in s.split(","):
 		out.append(entry.get_slice(":", 0))
+	if key == "spatial/fragment" and Engine.get_version_info().hex >= 0x040800:
+		out.append("Light Vertex")
 	return out
 
 

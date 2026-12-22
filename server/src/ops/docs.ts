@@ -33,7 +33,7 @@ async function searchers(ctx: OpContext): Promise<{ engine: DocSearcher; project
 
 /** "Node2D.position" -> class + member when the prefix is a known class. */
 function splitClassQuery(project: DocSearcher, q: string): { cls: DocClass; member: string } | undefined {
-  const m = /^(@?[A-Za-z_]\w*)\.(\w*)$/.exec(q.trim());
+  const m = /^(@?[A-Za-z_]\w*)\.(@?\w*)$/.exec(q.trim());
   if (!m) return undefined;
   const cls = project.getClass(m[1]!);
   return cls ? { cls, member: m[2]! } : undefined;

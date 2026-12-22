@@ -98,6 +98,8 @@ static func set_import(params: Variant, env: Dictionary) -> Dictionary:
 	if importer_changed:
 		var ext: String = path.get_extension().to_lower()
 		var allowed: PackedStringArray = str(IMPORTERS_BY_EXT.get(ext, "keep,skip")).split(",")
+		if ClassDB.class_exists("ResourceImporterStreamedTexture") and "texture" in allowed:
+			allowed.append("streamed_texture_2d")
 		if not importer in allowed:
 			return R.err(R.BAD_PARAMS, "import.set: importer '%s' cannot import .%s files.%s Valid importers for .%s: %s." % [importer, ext, Fuzzy.did_you_mean(Fuzzy.suggest(importer, allowed, 3)), ext, ", ".join(allowed)], {"valid": Array(allowed)})
 		cf.set_value("remap", "importer", importer)
@@ -216,7 +218,8 @@ static func _describe(path: String, cf: ConfigFile, full: bool = true) -> Dictio
 static func _importer_defaults(importer: String) -> Dictionary:
 	var out: Dictionary = {}
 	var cf := ConfigFile.new()
-	var file: String = (R as Script).resource_path.get_base_dir().path_join("import_defaults.cfg")
+	var table := "import_defaults_48.cfg" if Engine.get_version_info().hex >= 0x040800 else "import_defaults.cfg"
+	var file: String = (R as Script).resource_path.get_base_dir().path_join(table)
 	if importer.is_empty() or cf.load(file) != OK or not cf.has_section(importer):
 		return out
 	for key: String in cf.get_section_keys(importer):

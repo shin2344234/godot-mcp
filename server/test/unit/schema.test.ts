@@ -35,6 +35,13 @@ describe('compact tool schemas', () => {
     expect(json.required).toEqual(['path']);
   });
 
+  it('compacts plain unions and string enums but preserves constrained alternatives', () => {
+    expect(compactJsonSchema({type:'string',enum:['a','b']})).toEqual({enum:['a','b']});
+    expect(compactJsonSchema({anyOf:[{type:'number'},{type:'string'}]})).toEqual({type:['number','string']});
+    const constrained = {anyOf:[{type:'number',minimum:1},{type:'string'}]};
+    expect(compactJsonSchema(constrained)).toEqual(constrained);
+  });
+
   it('only strips $schema at the root', () => {
     expect(compactJsonSchema({ properties: { $schema: { type: 'string' } } })).toEqual({ properties: { $schema: { type: 'string' } } });
   });

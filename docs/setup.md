@@ -26,7 +26,7 @@ If something doesn't work, see [troubleshooting.md](troubleshooting.md).
 You need:
 
 - **Node.js 22 or newer** (for `npx`). Check with `node --version`. Claude Desktop users who install the `.mcpb` bundle don't need it.
-- **Godot 4.7 or newer** (tested with 4.7.2). The addon loads on 4.5 and 4.6, but several tools use 4.7-only engine APIs and fail there.
+- **Godot 4.7 or newer** (tested with 4.7.2 and 4.8 stable). See the [4.8 feature audit](godot-4.8-audit.md) for version-specific operations.
 - **A Godot project folder** (the one with `project.godot`).
 
 The server finds Godot on your `PATH` (as `godot`, `godot4`, `Godot` or a `Godot_v4*` download). If it isn't there, give the full path with `GODOT_PATH`. Typical locations:
@@ -256,7 +256,7 @@ For all workspaces, run **MCP: Open User Configuration** from the Command Palett
 code --add-mcp "{\"name\":\"godot\",\"command\":\"npx\",\"args\":[\"-y\",\"@shin2344234/godot-mcp\",\"--project\",\"/path/to/my-game\"]}"
 ```
 
-VS Code asks whether you trust the server the first time it starts. A chat request can use at most 128 tools at once; full mode has 91 (90 plus `godot_tools`), so if you also use other servers, switch to compact mode or fewer toolsets.
+VS Code asks whether you trust the server the first time it starts. A chat request can use at most 128 tools at once; full mode has 106 (105 plus `godot_tools`), so if you also use other servers, switch to compact mode or fewer toolsets.
 
 ## OpenAI Codex (CLI, IDE extension and app)
 
@@ -330,7 +330,7 @@ Older Windsurf versions used `~/.codeium/windsurf/mcp_config.json`. That older p
 }
 ```
 
-Cascade can use at most 100 tools in total across all servers. Full mode has 91 (90 plus `godot_tools`), so use compact mode (`--mode compact`, 17 tools) or a smaller `--toolsets` list.
+Cascade can use at most 100 tools in total across all servers. Full mode has 106 (105 plus `godot_tools`), so use compact mode (`--mode compact`, 17 tools) or a smaller `--toolsets` list.
 
 ## Zed
 
@@ -389,7 +389,7 @@ Example: only scene work and running the game:
 
 In TOML (Codex) the same arguments go in the `args = [...]` list.
 
-**Which mode?** Clients that load tools on demand (Claude Code) handle full mode well. Clients that send every tool definition on every turn, or cap the tool count (Windsurf: 100, VS Code: 128 per request), do better with `compact` or a short `--toolsets` list. Full mode is about 15k tokens of tool definitions, compact about 2.2k.
+**Which mode?** Clients that load tools on demand (Claude Code) handle full mode well. Clients that send every tool definition on every turn, or cap the tool count (Windsurf: 100, VS Code: 128 per request), do better with `compact` or a short `--toolsets` list. Full mode is about 17k tokens of tool definitions, compact about 2.2k.
 
 **`--allow-eval`** lets the agent run any GDScript inside your running game, with the game's access to files and the OS. Turn it on only when you want that. Without it, `godot_game_get` and `godot_game_edit` still read and change the live game.
 

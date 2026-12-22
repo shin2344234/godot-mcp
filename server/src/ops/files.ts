@@ -18,7 +18,8 @@ import { z } from 'zod';
 import { OpError } from '../errors.js';
 import { isInGodotCache, isSecretPath, PathError, resolveProjectPathStrict, type ProjectPath } from '../project/paths.js';
 import { callGodot } from './backend.js';
-import { defineOp, type OpContext } from './types.js';
+import { runSearch } from './runSearch.js';
+import { defineOp, type OpContext, type OpResult } from './types.js';
 
 /** Folders never worth listing or searching. */
 const SKIP_DIRS = new Set(['.godot', '.git', 'node_modules', '.import', '.mono', '.vs', '.idea']);
@@ -28,9 +29,13 @@ const TEXT_EXT = new Set([
 ]);
 const MAX_READ_BYTES = 256 * 1024;
 
-async function resolve(ctx: OpContext, p: string): Promise<ProjectPath> {
+function resolve(ctx: OpContext, p: string): Promise<ProjectPath> {
+  return resolvePath(ctx.config.projectPath, p);
+}
+
+async function resolvePath(projectPath: string, p: string): Promise<ProjectPath> {
   try {
-    return await resolveProjectPathStrict(ctx.config.projectPath, p);
+    return await resolveProjectPathStrict(projectPath, p);
   } catch (err) {
     if (err instanceof PathError) throw new OpError('BAD_PARAMS', err.message);
     throw err;
@@ -137,7 +142,7 @@ export const filesList = defineOp({
   input: z.object({
     path: z.string().default('res://').describe('Folder to list, e.g. "res://scenes".'),
     recursive: z.boolean().default(false),
-    pattern: z.string().optional().describe('Filter file names, e.g. "*.gd" or "*player*".'),
+    pattern: z.string().max(512).optional().describe('Filter file names, e.g. "*.gd" or "*player*".'),
     all: z.boolean().default(false),
     max: z.number().int().min(1).max(5000).default(500),
   }),
@@ -146,7 +151,7 @@ export const filesList = defineOp({
   core: true,
   async run({ path: dir, recursive, pattern, all, max }, ctx) {
     const root = await resolve(ctx, dir);
-    const re = pattern ? globToRegExp(pattern) : undefined;
+    const matchesName = pattern ? filenameMatcher(pattern) : undefined;
     // A pattern naming a sidecar extension ("*.uid") asks for exactly those files.
     const showSidecars = all || (pattern !== undefined && SIDECAR_EXT.test(pattern));
     // Listing res://addons or a folder inside it is an explicit request for its files.
@@ -176,7 +181,7 @@ export const filesList = defineOp({
         const st = await walkEntry(rootReal, childAbs, visited);
         if (!st) continue;
         if (st.isDirectory()) {
-          if (!re) entries.push({ path: `res://${childRel}`, type: 'dir' });
+          if (!matchesName) entries.push({ path: `res://${childRel}`, type: 'dir' });
           if (!recursive) continue;
           if (childRel === 'addons' && !all && !inAddons) {
             hidden++;
@@ -185,7 +190,7 @@ export const filesList = defineOp({
           await walk(childAbs, childRel);
         } else if (!showSidecars && SIDECAR_EXT.test(name)) {
           hidden++;
-        } else if (!re || re.test(name)) {
+        } else if (!matchesName || matchesName(name)) {
           entries.push({ path: `res://${childRel}`, type: 'file', size: st.size });
         }
       }
@@ -249,57 +254,64 @@ export const filesSearch = defineOp({
   title: 'Search files',
   description: 'Godot files: search text across project files (scripts, scenes, resources, shaders). Literal by default; set regex for a regular expression.',
   input: z.object({
-    query: z.string().min(1),
+    query: z.string().min(1).max(4096),
     regex: z.boolean().default(false),
     case_sensitive: z.boolean().default(false),
     path: z.string().default('res://').describe('Folder to search in.'),
-    pattern: z.string().optional().describe('Only files whose name matches, e.g. "*.gd".'),
+    pattern: z.string().max(512).optional().describe('Only files whose name matches, e.g. "*.gd".'),
     max_results: z.number().int().min(1).max(1000).default(100),
   }),
   readOnly: true,
   idempotent: true,
-  async run({ query, regex, case_sensitive, path: dir, pattern, max_results }, ctx) {
-    const root = await resolve(ctx, dir);
-    let re: RegExp;
-    try {
-      re = new RegExp(regex ? query : escapeRegExp(query), case_sensitive ? '' : 'i');
-    } catch (err) {
-      throw new OpError('BAD_PARAMS', `Invalid regular expression: ${(err as Error).message}`);
-    }
-    const nameRe = pattern ? globToRegExp(pattern) : undefined;
-    const matches: { path: string; line: number; text: string }[] = [];
-    let filesScanned = 0;
-    const rootReal = await realpath(ctx.config.projectPath);
-    const visited = new Set<string>([await realpath(root.abs).catch(() => root.abs)]);
-    const walk = async (abs: string, rel: string): Promise<void> => {
-      const names = (await readdir(abs).catch(() => [])).sort();
-      for (const name of names) {
-        if (matches.length >= max_results) return;
-        if (SKIP_DIRS.has(name)) continue;
-        const childAbs = path.join(abs, name);
-        const childRel = rel ? `${rel}/${name}` : name;
-        const st = await walkEntry(rootReal, childAbs, visited);
-        if (!st) continue;
-        if (st.isDirectory()) {
-          await walk(childAbs, childRel);
-          continue;
-        }
-        if (!TEXT_EXT.has(path.extname(name).toLowerCase()) && name !== 'project.godot') continue;
-        // Searching from res://.godot would otherwise read the bridge token / export secrets.
-        if (isSecretPath(childRel)) continue;
-        if (nameRe && !nameRe.test(name)) continue;
-        if (st.size > MAX_READ_BYTES * 4) continue;
-        filesScanned++;
-        const lines = (await readFile(childAbs, 'utf8')).split(/\r?\n/);
-        for (let i = 0; i < lines.length && matches.length < max_results; i++) {
-          if (re.test(lines[i]!)) matches.push({ path: `res://${childRel}`, line: i + 1, text: lines[i]!.trim().slice(0, 300) });
-        }
-      }
-    };
-    await walk(root.abs, root.rel);
-    return { data: { query, files_scanned: filesScanned, count: matches.length, truncated: matches.length >= max_results, matches } };
+  run(args, ctx): Promise<OpResult> {
+    return runSearch(args, ctx.config.projectPath, ctx.signal);
   },
 });
+
+export type SearchArgs = z.infer<typeof filesSearch.input>;
+
+/** Child process only. Even compiling the caller's expression belongs off the MCP event loop. */
+export async function searchProject({ query, regex, case_sensitive, path: dir, pattern, max_results }: SearchArgs, projectPath: string) {
+  const root = await resolvePath(projectPath, dir);
+  let re: RegExp;
+  try {
+    re = new RegExp(regex ? query : escapeRegExp(query), case_sensitive ? '' : 'i');
+  } catch (err) {
+    throw new OpError('BAD_PARAMS', `Invalid regular expression: ${(err as Error).message}`);
+  }
+  const matchesName = pattern ? filenameMatcher(pattern) : undefined;
+  const matches: { path: string; line: number; text: string }[] = [];
+  let filesScanned = 0;
+  const rootReal = await realpath(projectPath);
+  const visited = new Set<string>([await realpath(root.abs).catch(() => root.abs)]);
+  const walk = async (abs: string, rel: string): Promise<void> => {
+    const names = (await readdir(abs).catch(() => [])).sort();
+    for (const name of names) {
+      if (matches.length >= max_results) return;
+      if (SKIP_DIRS.has(name)) continue;
+      const childAbs = path.join(abs, name);
+      const childRel = rel ? `${rel}/${name}` : name;
+      const st = await walkEntry(rootReal, childAbs, visited);
+      if (!st) continue;
+      if (st.isDirectory()) {
+        await walk(childAbs, childRel);
+        continue;
+      }
+      if (!TEXT_EXT.has(path.extname(name).toLowerCase()) && name !== 'project.godot') continue;
+      // Searching from res://.godot would otherwise read the bridge token / export secrets.
+      if (isSecretPath(childRel)) continue;
+      if (matchesName && !matchesName(name)) continue;
+      if (!st.isFile() || st.size > MAX_READ_BYTES * 4) continue;
+      filesScanned++;
+      const lines = (await readFile(childAbs, 'utf8')).split(/\r?\n/);
+      for (let i = 0; i < lines.length && matches.length < max_results; i++) {
+        if (re.test(lines[i]!)) matches.push({ path: `res://${childRel}`, line: i + 1, text: lines[i]!.trim().slice(0, 300) });
+      }
+    }
+  };
+  await walk(root.abs, root.rel);
+  return { data: { query, files_scanned: filesScanned, count: matches.length, truncated: matches.length >= max_results, matches } };
+}
 
 export const filesWrite = defineOp({
   name: 'files.write',
@@ -437,8 +449,31 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Minimal glob: * and ? on file names (case-insensitive). */
-export function globToRegExp(glob: string): RegExp {
-  const body = glob.split('').map((c) => (c === '*' ? '.*' : c === '?' ? '.' : escapeRegExp(c))).join('');
-  return new RegExp(`^${body}$`, 'i');
+/**
+ * Match * and ? without translating a sequence of stars to competing .* groups.
+ * Retry only the last star, at most once per filename position. Worst case
+ * O(name length × pattern length), with the pattern capped by both schemas.
+ */
+function filenameMatcher(pattern: string) {
+  const tokens = pattern.split('').map((c) => c === '*' ? '*' : new RegExp(c === '?' ? '.' : escapeRegExp(c), 'i'));
+  return (name: string): boolean => {
+    let i = 0, j = 0, star = -1, retry = 0;
+    while (i < name.length) {
+      const token = tokens[j];
+      if (token === '*') {
+        star = j++;
+        retry = i;
+      } else if (token?.test(name[i]!)) {
+        i++;
+        j++;
+      } else if (star >= 0 && !/[\r\n\u2028\u2029]/.test(name[retry]!)) {
+        i = ++retry;
+        j = star + 1;
+      } else {
+        return false;
+      }
+    }
+    while (tokens[j] === '*') j++;
+    return j === tokens.length;
+  };
 }

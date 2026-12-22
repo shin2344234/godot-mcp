@@ -25,6 +25,7 @@ const THEME_DATA: Dictionary = {
 	"font_sizes": ["font_size", TYPE_INT, ""],
 	"fonts": ["font", TYPE_OBJECT, "Font"],
 	"icons": ["icon", TYPE_OBJECT, "Texture2D"],
+	"sounds": ["sound", TYPE_OBJECT, "AudioStream"],
 	"styles": ["stylebox", TYPE_OBJECT, "StyleBox"],
 }
 
@@ -278,6 +279,8 @@ static func _plan_theme_item(theme: Theme, key: String, value: Variant) -> Dicti
 	var item_name: String = parts[2]
 	if type_name.is_empty() or item_name.is_empty() or not THEME_DATA.has(data_type):
 		return R.err(R.BAD_PARAMS, "Theme item path '%s' must look like \"<Type>/<data type>/<item>\", e.g. \"Button/colors/font_color\"; data type is one of %s." % [key, ", ".join(THEME_DATA.keys())])
+	if data_type == "sounds" and not theme.has_method("set_sound"):
+		return R.err(R.UNSUPPORTED, "Theme sounds require Godot 4.8.")
 	var spec: Array = THEME_DATA[data_type]
 	var single: String = spec[0]
 	var info: Dictionary = {"name": key, "type": spec[1], "hint": PROPERTY_HINT_RESOURCE_TYPE if spec[2] != "" else PROPERTY_HINT_NONE, "hint_string": spec[2]}
@@ -496,6 +499,8 @@ static func theme_items(theme: Theme, depth: int, max_types: int = 60) -> Dictio
 		var type_name: String = types[i]
 		var entry: Dictionary = {}
 		for data_type: String in THEME_DATA:
+			if data_type == "sounds" and not theme.has_method("set_sound"):
+				continue
 			var single: String = THEME_DATA[data_type][0]
 			var names: PackedStringArray = theme.call("get_%s_list" % single, type_name)
 			if names.is_empty():

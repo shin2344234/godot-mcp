@@ -17,6 +17,13 @@ const index = buildIndexFromApi(api, '4.7.2.stable.test');
 const engine = new DocSearcher(index.classes);
 
 describe('buildIndexFromApi', () => {
+  it('uses the matching @export_enum reference for Godot 4.7 and 4.8', () => {
+    const description = (version: string) => buildIndexFromApi(api, version).classes
+      .find((c) => c.n === '@GDScript')!.m.find((m) => m.n === '@export_enum')!.d!;
+    expect(description('4.8.stable.official')).toContain('[StringName]');
+    expect(description('4.7.2.stable.official')).not.toContain('[StringName]');
+  });
+
   it('synthesises @GlobalScope and includes the bundled @GDScript', () => {
     const g = engine.getClass('@GlobalScope')!;
     expect(g.m.find((m) => m.n === 'lerp')!.s).toBe('func lerp(from: Variant, to: Variant, weight: Variant) -> Variant');

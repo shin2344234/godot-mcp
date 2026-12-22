@@ -28,7 +28,7 @@ import { OpError } from '../errors.js';
 import { findGodot, GODOT_NOT_FOUND_HINT } from '../godot/binary.js';
 import { runProcess } from '../godot/headless.js';
 import { log } from '../log.js';
-import { GDSCRIPT_DOCS } from './gdscriptBuiltin.generated.js';
+import { gdscriptDocs } from './gdscriptBuiltin.generated.js';
 import { INDEX_FORMAT, type DocClass, type DocIndex, type DocMember } from './model.js';
 
 const gzipAsync = promisify(gzip);
@@ -172,7 +172,7 @@ export function buildIndexFromApi(api: ExtensionApi, version: string): DocIndex 
   for (const s of api.singletons ?? []) global.m.push({ k: 'property', n: s.name, s: `var ${s.name}: ${s.type}`, d: `The [${s.type}] singleton.` });
   for (const e of api.global_enums ?? []) global.m.push(...enumMembers(e));
   for (const k of api.global_constants ?? []) global.m.push({ k: 'constant', n: k.name, s: `const ${k.name} = ${k.value}`, ...(k.description ? { d: k.description } : {}) });
-  classes.push(global, GDSCRIPT_DOCS);
+  classes.push(global, gdscriptDocs(version));
   for (const b of api.builtin_classes ?? []) classes.push(convertClass(b, 'builtin'));
   for (const c of api.classes ?? []) classes.push(convertClass(c, 'class'));
   return { format: INDEX_FORMAT, version, classes };

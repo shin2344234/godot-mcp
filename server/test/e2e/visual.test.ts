@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { copySampleProject, errorText, GODOT_BIN, json, killAndWait, startServer } from './helpers.js';
+import { engineMinor, copySampleProject, errorText, GODOT_BIN, json, killAndWait, startServer } from './helpers.js';
 
 const enabled = Boolean(GODOT_BIN);
 
@@ -31,6 +31,25 @@ describe.skipIf(!enabled)('visual (headless)', () => {
     await client?.close();
     await proj.cleanup();
   });
+
+  it('matches spatial light_vertex ports to the engine version', async () => {
+    const shader = 'res://shaders/light_vertex.tres';
+    const result = await call('godot_visual_shader_graph', {
+      path: shader, create: true, mode: 'spatial',
+      ops: [
+        { op: 'add_node', type: 'Input', properties: { input_name: 'light_vertex' } },
+        { op: 'connect', from: 2, to: 0, to_port: 'light_vertex' },
+      ],
+    });
+    if (engineMinor() === '4.7') {
+      expect(errorText(result)).toContain('is not an input');
+      return;
+    }
+    expect(json(result).created).toBe(true);
+    const graph = json(await call('godot_visual_shader_graph_read', { path: shader }));
+    expect(graph.types.fragment.connections).toEqual([{ from: 2, from_port: 0, to: 0, to_port: 25 }]);
+    expect(json(await call('godot_visual_shader_check', { path: shader })).valid).toBe(true);
+  }, 120_000);
 
   it('creates a visual shader graph and reads it back', async () => {
     const r = json(

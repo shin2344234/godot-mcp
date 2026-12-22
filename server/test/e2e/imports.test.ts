@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { copySampleProject, errorText, GODOT_BIN, json, killAndWait, startServer } from './helpers.js';
+import { engineMinor, copySampleProject, errorText, GODOT_BIN, json, killAndWait, startServer } from './helpers.js';
 
 const enabled = Boolean(GODOT_BIN);
 
@@ -38,10 +38,11 @@ describe.skipIf(!enabled)('imports (headless)', () => {
     // Compact by default: only options that differ from the importer's defaults
     // (core/import_defaults.cfg); a fresh import has none (MCP_TEST_LOG Phase A).
     expect(r.options).toEqual({});
-    expect(r.options_shown).toMatch(/^0 of 26 /);
+    const count = engineMinor() === '4.7' ? 26 : 29;
+    expect(r.options_shown.startsWith('0 of ' + count + ' ')).toBe(true);
     expect(r.dest_files[0].exists).toBe(true);
     const full = json(await call('godot_import_get', { path: 'res://icon.svg', full: true }));
-    expect(Object.keys(full.options)).toHaveLength(26);
+    expect(Object.keys(full.options)).toHaveLength(count);
     expect(full.options['mipmaps/generate']).toBe(false);
     expect(full.options_shown).toBeUndefined();
   }, 60_000);

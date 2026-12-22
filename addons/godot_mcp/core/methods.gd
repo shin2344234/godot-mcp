@@ -35,6 +35,7 @@ const SHARED: PackedStringArray = [
 ##
 ## Optional descriptor keys: "editor_only": true (headless answers UNSUPPORTED).
 const MODULES: Array = [
+	preload("../ops/features_48.gd"),
 	preload("../ops/scene_extra_ops.gd"),
 	preload("../ops/signal_ops.gd"),
 	preload("../ops/resource_ops.gd"),

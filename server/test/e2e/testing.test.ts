@@ -95,9 +95,14 @@ function put(dir: string, rel: string, text: string): void {
   writeFileSync(path.join(dir, rel), text);
 }
 
-/** Godot processes whose command line mentions `needle` (Linux/macOS only). */
+/** Godot processes whose command line mentions `needle`. */
 function processesWith(needle: string): string[] {
-  const ps = spawnSync('ps', ['-eo', 'args'], { encoding: 'utf8' });
+  const ps = process.platform === 'win32'
+    ? spawnSync('powershell.exe', ['-NoProfile', '-Command',
+      '$ErrorActionPreference="Stop"; Get-CimInstance Win32_Process -Filter "Name like \'Godot%\'" | Select-Object -ExpandProperty CommandLine',
+    ], { encoding: 'utf8', windowsHide: true, timeout: 15000 })
+    : spawnSync('ps', ['-eo', 'args'], { encoding: 'utf8' });
+  if (ps.status !== 0) throw new Error(ps.stderr || 'Godot process check failed');
   return (ps.stdout ?? '').split('\n').filter((l) => l.includes(needle) && !l.includes('ps -eo'));
 }
 
@@ -226,13 +231,11 @@ describe.skipIf(!enabled || !gutDir)('test.run: GUT', () => {
     put(proj.dir, 'slow/test_slow.gd', SLOW);
     const msg = errorText(await call({ path: 'res://slow', timeout_s: 10 }));
     expect(msg).toMatch(/^TIMEOUT: Tests did not finish within 10 s/);
-    if (process.platform !== 'win32') {
-      await new Promise((r) => setTimeout(r, 6000));
-      expect(processesWith(proj.dir).filter((l) => l.includes('gut_cmdln'))).toEqual([]);
-    }
+    await new Promise((r) => setTimeout(r, 6000));
+    expect(processesWith(proj.dir).filter((l) => l.includes('gut_cmdln'))).toEqual([]);
   }, 120_000);
 
-  it.skipIf(process.platform === 'win32')('stops the Godot process when the client cancels', async () => {
+  it('stops the Godot process when the client cancels', async () => {
     const controller = new AbortController();
     const pending = call(
       { path: 'res://slow' },

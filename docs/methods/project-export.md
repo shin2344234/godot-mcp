@@ -84,8 +84,9 @@ params: `{ "op": "add" | "remove" | "move", "name", "path"?, "singleton"?: true,
 * `path`: an existing .gd/.cs/.tscn/.scn; a .gd with compile errors is added with a warning.
   A .gd whose native base is not a Node (resolved through `extends` chains, class_name
   bases included) is refused: Godot fails to instantiate such an autoload at startup.
-* Stored like 4.7's Autoload tab: `"*uid://..."` (`*` = singleton) via
+* Headless edits store autoloads like 4.7's Autoload tab: `"*uid://..."` (`*` = singleton) via
   `ResourceUID.path_to_uid` (falls back to the res:// path when the file has no UID).
+* The 4.8 editor can store a singleton as `"*res://enemy.gd"`.
 * Editor: `add` with defaults uses `EditorPlugin.add_autoload_singleton` and `remove` uses
   `remove_autoload_singleton` (the Autoload tab's own undoable path); `add` with `index`
   or `singleton: false` and `move` use a ProjectSettings undo action with `set_order`.

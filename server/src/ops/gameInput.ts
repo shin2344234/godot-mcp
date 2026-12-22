@@ -60,6 +60,7 @@ const step = z.object({
   ms: z.number().min(0).optional().describe('Hold, drag or wait time.'),
   frames: z.number().int().min(0).optional(),
   steps: z.number().int().min(1).optional().describe('Drag moves.'),
+  long_press: z.boolean().optional(),
   device: z.number().int().optional().describe('Joypad / touch index.'),
 });
 
@@ -78,7 +79,7 @@ export const gameInput = defineOp({
   group: 'game',
   title: 'Send input to game',
   description:
-    'Godot game: send input steps in order (keys, actions, clicks on positions or nodes, drags, scroll, typing, joypad, touch, waits). Reports the Control and physics object under each click.',
+    'Godot game: inject keys, actions, mouse, text, joypad, touch and waits. Reports click targets.',
   input: z.object({ steps: z.array(step).min(1).max(200), run_id: runId }),
   readOnly: false,
   destructive: false,
@@ -142,7 +143,7 @@ export const gameTime = defineOp({
   group: 'game',
   title: 'Game time control',
   description:
-    'Godot game: pause/resume the whole game (Godot\'s suspend: no node processes; SceneTree.paused untouched), step frames or physics ticks, set speed, or wait for a node, signal, condition, frames or seconds.',
+    'Godot game: suspend, resume, step frames or ticks, change speed or wait for events.',
   input: z.object({
     action: z.enum(['state', 'pause', 'resume', 'step', 'speed', 'wait_for']),
     frames: z.number().int().min(1).max(10_000).optional().describe('step: frames to advance (default 1); wait_for: frames.'),
@@ -150,6 +151,7 @@ export const gameTime = defineOp({
     scale: z.number().min(0.01).max(100).optional().describe('speed: 1 = normal.'),
     node: z.string().optional().describe('wait_for: node to appear; signal emitter; condition base.'),
     signal: z.string().optional(),
+    observer: z.string().min(1).max(256).optional().describe('AnimationTree branch, e.g. Shot.'),
     condition: z.string().optional().describe('Expression on node, e.g. "position.x > 300".'),
     seconds: z.number().min(0).optional().describe('wait_for: game seconds.'),
     timeout_ms: z.number().int().min(0).max(300_000).default(10_000),
@@ -211,11 +213,12 @@ export const gameTime = defineOp({
         return { data: { stepped, ...(before.suspended ? {} : { paused_first: true }), ...state } };
       }
       case 'wait_for': {
-        const { node, signal, condition, frames, seconds, timeout_ms } = args;
+        const { node, signal, observer, condition, frames, seconds, timeout_ms } = args;
+        if (observer && !signal) throw new OpError('BAD_PARAMS', 'Pass signal with observer.');
         if (node === undefined && signal === undefined && condition === undefined && frames === undefined && seconds === undefined) {
           throw new OpError('BAD_PARAMS', 'wait_for needs one of: node (wait until it exists), signal (+ node = emitter), condition (+ node = base node), frames, seconds.');
         }
-        const params = Object.fromEntries(Object.entries({ node, signal, condition, frames, seconds, timeout_ms }).filter(([, v]) => v !== undefined));
+        const params = Object.fromEntries(Object.entries({ node, signal, observer, condition, frames, seconds, timeout_ms }).filter(([, v]) => v !== undefined));
         // The runtime enforces timeout_ms itself; the channel timeout is only a backstop.
         const result = (await ch.request('time.wait_for', params, { timeoutMs: timeout_ms + REPLY_MARGIN_MS, signal: ctx.signal })) as Record<string, unknown>;
         return { data: { run_id: game.runId, ...result } };
@@ -233,7 +236,7 @@ export const gameRecord = defineOp({
   group: 'game',
   title: 'Record/replay game input',
   description:
-    'Godot game: record the game\'s input events (real and injected) with timestamps, stop to get them as compact JSON (or save to a file), and replay them with the original timing.',
+    'Godot game: record real and injected input as JSON or replay with timing.',
   input: z.object({
     action: z.enum(['start', 'stop', 'replay']),
     path: z.string().optional().describe('stop: save JSON here (user:// or res://); replay: load from here.'),

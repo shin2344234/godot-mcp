@@ -484,7 +484,7 @@ static func edit_autoload(params: Dictionary, env: Dictionary) -> Dictionary:
 		var plugin: Object = env.get("plugin")
 		if bool(env.get("editor", false)) and plugin != null and singleton and index < 0:
 			# The editor's own path (Project Settings > Autoload "Add"): undoable, refreshes
-			# the Autoload tab and stores "*uid://..." like a manual add would.
+			# the Autoload tab and lets Godot choose the UID or resource path.
 			plugin.call("add_autoload_singleton", name, path)
 			if not ProjectSettings.has_setting(key):
 				return R.err(R.GODOT_ERROR, "autoload.edit: the editor refused to add autoload '%s' -> '%s'. Check editor.logs for the reason." % [name, path])

@@ -20,7 +20,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { copySampleProject, errorText, GODOT_BIN, json, killAndWait, removeDir, startServer } from './helpers.js';
+import { engineMinor, copySampleProject, errorText, GODOT_BIN, json, killAndWait, removeDir, startServer } from './helpers.js';
 
 const enabled = Boolean(GODOT_BIN);
 
@@ -83,7 +83,7 @@ describe.skipIf(!enabled)('code tools: private LSP editor', () => {
     expect(r.warnings).toBeGreaterThanOrEqual(1);
     const broken = r.files.find((f: { path: string }) => f.path === 'res://broken.gd');
     expect(broken.diagnostics).toContainEqual(expect.objectContaining({ line: 5, severity: 'error', message: expect.stringContaining('undefined_fn') }));
-    expect(broken.diagnostics.some((d: { severity: string; message: string }) => d.severity === 'warning' && /UNUSED_VARIABLE/.test(d.message))).toBe(true);
+    expect(broken.diagnostics.some((d: { severity: string; message: string }) => d.severity === 'warning' && /(UNUSED_VARIABLE|local variable "unused" is declared but never used)/.test(d.message))).toBe(true);
     expect(r.clean).toEqual(['res://player.gd']);
   }, 120_000);
 
@@ -234,7 +234,7 @@ describe.skipIf(!enabled)('code tools: connected editor', () => {
     const godotDir = path.join(config, process.platform === 'linux' ? 'godot' : 'Godot');
     mkdirSync(godotDir, { recursive: true });
     writeFileSync(
-      path.join(godotDir, 'editor_settings-4.7.tres'),
+      path.join(godotDir, 'editor_settings-' + engineMinor() + '.tres'),
       `[gd_resource type="EditorSettings" format=3]\n\n[resource]\nnetwork/language_server/remote_port = ${lspPort}\n`,
     );
     client = await startServer({ project: proj.dir, era: 'legacy', env: configEnv() });

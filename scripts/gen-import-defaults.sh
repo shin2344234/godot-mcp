@@ -19,6 +19,13 @@ here="$repo_root/scripts/gen-import-defaults"
 out="$repo_root/addons/godot_mcp/core/import_defaults.cfg"
 GODOT="${GODOT:-godot}"
 
+# Keep the 4.7 defaults for older projects.
+case "$("$GODOT" --version)" in
+  4.8.*|4.8-*) out="$repo_root/addons/godot_mcp/core/import_defaults_48.cfg" ;;
+  4.7.*|4.7-*) ;;
+  *) echo "Choose a defaults table for this Godot version first." >&2; exit 1 ;;
+esac
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/godot-mcp-import-defaults.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 

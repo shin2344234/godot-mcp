@@ -122,6 +122,10 @@ Returns the lines numbered, plus `total_lines`, `from`, `to` and `truncated`. Bi
 
 Searches text files only (scripts, scenes, resources, shaders, configs, JSON, Markdown and
 similar) and skips files over 1 MB. Each match has `path`, `line` and the trimmed line text.
+Queries accept up to 4096 UTF-16 code units. Filename patterns for search and list accept
+up to 512. A search has five seconds total, including traversal and regex matching. On
+`TIMEOUT`, narrow the folder or simplify the query. Two searches may run at once per
+server. A third returns `CONFLICT` and can be retried once a slot is free.
 
 ## godot_files_write (write, destructive)
 

@@ -31,8 +31,15 @@ const SAFE_MAX = Number.MAX_SAFE_INTEGER;
 export function compactJsonSchema(node: unknown, root = true): unknown {
   if (Array.isArray(node)) return node.map((n) => compactJsonSchema(n, false));
   if (node === null || typeof node !== 'object') return node;
+  const schema = node as Record<string, unknown>;
+  // A union of plain primitive types is equivalent to an array-valued type.
+  if (Object.keys(schema).length === 1 && Array.isArray(schema.anyOf) && schema.anyOf.length &&
+      schema.anyOf.every((v) => v && Object.keys(v).length === 1 && typeof v.type === 'string')) {
+    return { type: [...new Set(schema.anyOf.map((v) => v.type))] };
+  }
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    if (key === 'type' && value === 'string' && Array.isArray(schema.enum) && schema.enum.every((v) => typeof v === 'string')) continue;
     if (root && key === '$schema') continue;
     if (key === 'minimum' && value === -SAFE_MAX) continue;
     if (key === 'maximum' && value === SAFE_MAX) continue;

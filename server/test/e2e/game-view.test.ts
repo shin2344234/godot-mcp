@@ -1,10 +1,11 @@
 /**
  * End-to-end tests for godot_game_screenshot / godot_game_perf against real
- * Godot (skipped without GODOT_BIN; the rendering suites also need Xvfb):
+ * Godot (skipped without GODOT_BIN; the rendering suites also need Xvfb or DISPLAY on Windows):
  *
  *   GODOT_BIN=/path/to/godot npx vitest run test/e2e/game-view.test.ts
  *
- * Rendering: the tests start their own Xvfb display and pass DISPLAY to the
+ * Rendering: opt into the native Windows desktop with DISPLAY. Otherwise
+ * the tests start their own Xvfb display and pass DISPLAY to the
  * server, so games launched with headless:false (and a windowed editor) get
  * a window. The sample project uses the Compatibility renderer
  * (renderer/rendering_method="gl_compatibility"), which runs on Mesa's
@@ -20,11 +21,12 @@ import { existsSync, openSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { copySampleProject, errorText, GODOT_BIN, json, killAndWait, startServer } from './helpers.js';
+import { copySampleProject, engineMinor, errorText, GODOT_BIN, json, killAndWait, startServer } from './helpers.js';
 
 type Client = Awaited<ReturnType<typeof startServer>>;
 type ToolResult = { content: { type: string; text?: string; data?: string; mimeType?: string }[]; isError?: boolean };
 
+const nativeDisplay = process.platform === 'win32' && Boolean(process.env.DISPLAY);
 const hasXvfb = spawnSync('which', ['Xvfb']).status === 0;
 const enabled = Boolean(GODOT_BIN);
 
@@ -175,9 +177,9 @@ color = Color(0, 1, 0, 1)
 
 // --- process runs -------------------------------------------------------------------
 
-describe.skipIf(!enabled || !hasXvfb)('game view: windowed process run', () => {
+describe.skipIf(!enabled || (!hasXvfb && !nativeDisplay))('game view: windowed process run', () => {
   const proj = copySampleProject();
-  let xvfb: { display: string; proc: ChildProcess };
+  let xvfb: undefined | { display: string; proc: ChildProcess };
   let client: Client;
   let runId: string;
   const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args });
@@ -185,8 +187,8 @@ describe.skipIf(!enabled || !hasXvfb)('game view: windowed process run', () => {
   beforeAll(async () => {
     writeTestScene(proj.dir);
     spawnSync(GODOT_BIN!, ['--headless', '--path', proj.dir, '--import'], { timeout: 180_000, stdio: 'ignore' });
-    xvfb = await startXvfb();
-    client = await startServer({ project: proj.dir, era: 'modern', env: { DISPLAY: xvfb.display } });
+    if (!nativeDisplay) xvfb = await startXvfb();
+    client = await startServer({ project: proj.dir, era: 'modern', env: { DISPLAY: xvfb?.display ?? process.env.DISPLAY! } });
     const r = json(await call('godot_run_start', { scene: 'res://view_test.tscn', mode: 'process', headless: false }));
     expect(r.runtime).toBe(true);
     runId = r.run_id;
@@ -199,6 +201,13 @@ describe.skipIf(!enabled || !hasXvfb)('game view: windowed process run', () => {
     await new Promise((r) => setTimeout(r, 300));
     await proj.cleanup();
   });
+
+  it('requests an IME rectangle only on a supported game window', async () => {
+    const rect = [10, 10, 100, 30];
+    const response = await call('godot_game_display', { run_id: runId, action: 'ime', rect });
+    if (engineMinor() === '4.7') expect(errorText(response)).toContain('UNSUPPORTED');
+    else expect(json(response).requested).toEqual(rect);
+  }, 60_000);
 
   it('captures the main window, scaled to max_size, as a PNG image block', async () => {
     const result = await call('godot_game_screenshot');
@@ -326,9 +335,9 @@ describe.skipIf(!enabled || !hasXvfb)('game view: windowed process run', () => {
 
 // --- a windowed editor --------------------------------------------------------------
 
-describe.skipIf(!enabled || !hasXvfb)('game view: windowed editor', () => {
+describe.skipIf(!enabled || (!hasXvfb && !nativeDisplay))('game view: windowed editor', () => {
   const proj = copySampleProject();
-  let xvfb: { display: string; proc: ChildProcess };
+  let xvfb: undefined | { display: string; proc: ChildProcess };
   let editor: ChildProcess;
   let client: Client;
   const call = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args });
@@ -336,16 +345,16 @@ describe.skipIf(!enabled || !hasXvfb)('game view: windowed editor', () => {
   beforeAll(async () => {
     writeTestScene(proj.dir);
     spawnSync(GODOT_BIN!, ['--headless', '--path', proj.dir, '--import'], { timeout: 180_000, stdio: 'ignore' });
-    xvfb = await startXvfb();
+    if (!nativeDisplay) xvfb = await startXvfb();
     const log = openSync(path.join(proj.dir, 'editor.log'), 'w');
     editor = spawn(GODOT_BIN!, ['--editor', '--path', proj.dir, '--rendering-driver', 'opengl3'], {
-      env: { ...process.env, DISPLAY: xvfb.display },
+      env: { ...process.env, DISPLAY: xvfb?.display ?? process.env.DISPLAY! },
       stdio: ['ignore', log, log],
     });
     const session = path.join(proj.dir, '.godot', 'godot_mcp', 'session.json');
     const deadline = Date.now() + 120_000;
     while (!existsSync(session) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 250));
-    client = await startServer({ project: proj.dir, era: 'modern', env: { DISPLAY: xvfb.display } });
+    client = await startServer({ project: proj.dir, era: 'modern', env: { DISPLAY: xvfb?.display ?? process.env.DISPLAY! } });
   }, 240_000);
 
   afterAll(async () => {
